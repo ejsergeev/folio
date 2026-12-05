@@ -175,10 +175,12 @@ QString FolderModel::recentState(const QString &path, bool follow) {
 // them), so a file trashed, renamed or brought back shows at once.
 void FolderModel::watchRecentFolders(const RecentWatch &watch) {
     // The paths not watched for till now: an event for one, during the
-    // listing, went by.
+    // listing, went by. And those whose state the listing read differently:
+    // a look made meanwhile (an undo, say) compared against the old state,
+    // and may have found nothing changed that's changed now.
     QSet<QString> fresh;
     for (auto it = watch.states.begin(); it != watch.states.end(); ++it)
-        if (!m_recentStates.contains(it.key()))
+        if (auto old = m_recentStates.constFind(it.key()); old == m_recentStates.cend() || *old != it.value())
             fresh.insert(it.key());
     m_recentFolders = watch.folders;
     m_recentStates = watch.states;
@@ -1814,6 +1816,11 @@ FolderModel::RecentWatch FolderModel::recentFolders(const QString &xbel, bool sh
     // trashing, moving or bringing back its folder is told. A folder that's
     // gone is watched for through the nearest one still there, by the one
     // below it that the file's folder would come back in.
+    const auto nearest = [](QString dir) {
+        while (dir != QLatin1String("/") && !QFileInfo(dir).isDir())
+            dir = QFileInfo(dir).absolutePath();
+        return dir;
+    };
     const auto watchFolderOf = [&](const QString &folder, const QString &path) {
         if (QFileInfo(folder).isDir()) {
             watchFor(folder, path);
@@ -1821,12 +1828,10 @@ FolderModel::RecentWatch FolderModel::recentFolders(const QString &xbel, bool sh
                 watchFor(QFileInfo(folder).absolutePath(), path);
             return;
         }
+        const QString dir = nearest(QFileInfo(folder).absolutePath());
         QString below = folder;
-        QString dir = QFileInfo(below).absolutePath();
-        while (dir != QLatin1String("/") && !QFileInfo(dir).isDir()) {
-            below = dir;
-            dir = QFileInfo(dir).absolutePath();
-        }
+        while (QFileInfo(below).absolutePath() != dir)
+            below = QFileInfo(below).absolutePath();
         watchFor(dir, path);
         watchFor(dir, below);
     };
@@ -1849,10 +1854,12 @@ FolderModel::RecentWatch FolderModel::recentFolders(const QString &xbel, bool sh
         ++count;
         // A link is also watched for where what it points to is, when
         // that's on a watched drive (its state then takes in the target's).
+        // A target's folder that's gone is judged by the nearest still there,
+        // which is watched for it to come back.
         QString targetFolder;
         if (info.isSymLink())
             if (const QString target = info.symLinkTarget(); !target.isEmpty())
-                if (watchable(QFileInfo(target).absolutePath())) {
+                if (watchable(nearest(QFileInfo(target).absolutePath()))) {
                     targetFolder = QFileInfo(target).absolutePath();
                     follow.insert(u.path, true);
                 }

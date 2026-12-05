@@ -3244,6 +3244,35 @@ private slots:
         QTRY_COMPARE(model.count(), 0);
     }
 
+    void recentsShowALinkWhoseTargetsFolderIsBroughtBack()
+    {
+        // The folder a link points into is trashed and restored: the link
+        // leaves Recents and comes back, though its own folder never changed.
+        if (!FolderModel::watchable(QDir::tempPath()))
+            QSKIP("The temporary folder's drive isn't watched");
+        QTemporaryDir data, files, docs;
+        const auto home = dataHomeAt(data.path());
+        QVERIFY(QDir(docs.path()).mkpath("proj"));
+        write(docs.filePath("proj/notes.md"), "x");
+        QVERIFY(QFile::link(docs.filePath("proj/notes.md"), files.filePath("notes.md")));
+        const QByteArray url = QUrl::fromLocalFile(files.path()).toEncoded();
+        write(data.filePath("recently-used.xbel"),
+              "<?xml version=\"1.0\"?>\n<xbel version=\"1.0\">\n"
+              "<bookmark href=\"" + url + "/notes.md\" modified=\"2026-03-01T10:00:00Z\"/>\n"
+              "</xbel>\n");
+        FolderModel model;
+        QSignalSpy loaded(&model, &FolderModel::loaded);
+        model.setPath(FolderModel::recentPath());
+        QVERIFY(loaded.wait(3000));
+        QCOMPARE(model.count(), 1);
+        QVERIFY(QDir().rename(docs.filePath("proj"), docs.filePath(".aside")));
+        QTRY_COMPARE(model.count(), 0);
+        // Let the listing that dropped it set up its watches.
+        QTest::qWait(600);
+        QVERIFY(QDir().rename(docs.filePath(".aside"), docs.filePath("proj")));
+        QTRY_COMPARE(model.count(), 1);
+    }
+
     void trashListsEveryDrivesTrash()
     {
         // Another drive's trash is listed and searched with the home one's,
