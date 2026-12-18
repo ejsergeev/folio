@@ -152,10 +152,8 @@ void FolderModel::remember() {
     recentListings().insert(cacheKey(), own);
 }
 
-// Whether a recent file is there, to tell whether its folder's change was
-// it: the entry itself and, for a link on a watched drive, what it points
-// to. Only whether, not its size or time: a file being written to would
-// read Recents again and again.
+// Track existence and link targets so replacing a link moves its watch.
+// Changes to size or modification time leave the Recents list alone.
 QString FolderModel::recentState(const QString &path, bool follow) {
     const QByteArray name = QFile::encodeName(path);
     struct stat st;
@@ -165,10 +163,12 @@ QString FolderModel::recentState(const QString &path, bool follow) {
         return QStringLiteral("folder");
     if (!S_ISLNK(st.st_mode))
         return QStringLiteral("file");
+    const QString targetPath = QFile::symLinkTarget(path);
     if (!follow)
-        return QStringLiteral("link");
+        return QStringLiteral("link: ") + targetPath;
     struct stat target;
-    return ::stat(name.constData(), &target) == 0 ? QStringLiteral("link -> there") : QStringLiteral("link -> gone");
+    return (::stat(name.constData(), &target) == 0
+                ? QStringLiteral("link -> there: ") : QStringLiteral("link -> gone: ")) + targetPath;
 }
 
 // Recents watch the folders their files are in (as well as the list of
@@ -248,7 +248,7 @@ void FolderModel::checkRecent(const QStringList &paths) {
         // A link is followed only where it was when watched: on this
         // machine's own drive.
         for (auto it = known.begin(); it != known.end(); ++it)
-            if (recentState(it.key(), it.value().contains(QLatin1String(" -> "))) != it.value())
+            if (recentState(it.key(), it.value().startsWith(QLatin1String("link -> "))) != it.value())
                 return true;
         return false;
     }));

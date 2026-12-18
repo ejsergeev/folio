@@ -3273,6 +3273,35 @@ private slots:
         QTRY_COMPARE(model.count(), 1);
     }
 
+    void recentsWatchTheNewTargetOfAReplacedLink()
+    {
+        if (!FolderModel::watchable(QDir::tempPath()))
+            QSKIP("The temporary folder's drive isn't watched");
+        QTemporaryDir data, files, first, second;
+        const auto home = dataHomeAt(data.path());
+        const QString link = files.filePath("notes.md");
+        const QString oldTarget = first.filePath("notes.md");
+        const QString newTarget = second.filePath("notes.md");
+        write(oldTarget, "x");
+        write(newTarget, "x");
+        QVERIFY(QFile::link(oldTarget, link));
+        QVERIFY(QDir(data.path()).mkpath("folio"));
+        write(data.filePath("folio/recently-used.xbel"),
+              "<xbel><bookmark href=\"" + QUrl::fromLocalFile(link).toEncoded() + "\"/></xbel>");
+        FolderModel model;
+        QSignalSpy loaded(&model, &FolderModel::loaded);
+        model.setPath(FolderModel::recentPath());
+        QVERIFY(loaded.wait(3000));
+        QCOMPARE(model.count(), 1);
+
+        QVERIFY(QFile::remove(link));
+        QVERIFY(QFile::link(newTarget, link));
+        QVERIFY(loaded.wait(3000));
+        QCOMPARE(model.count(), 1);
+        QVERIFY(QFile::remove(newTarget));
+        QTRY_COMPARE(model.count(), 0);
+    }
+
     void trashListsEveryDrivesTrash()
     {
         // Another drive's trash is listed and searched with the home one's,

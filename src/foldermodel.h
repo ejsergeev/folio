@@ -202,8 +202,8 @@ public:
     };
     static RecentWatch recentFolders(const QString &xbel, bool showHidden, const std::function<bool()> &stop = {},
                                      int limit = 200, int missing = 100);
-    // What's at `path` ("file", "folder", or a link and, followed, whether
-    // its target is there), or empty when nothing is.
+    // What's at `path`: file, folder, link with its target, or empty. For a
+    // followed link the state also records whether its target exists.
     static QString recentState(const QString &path, bool follow = true);
     // Whether `folder` is on a drive of this machine's own, so it's watched.
     static bool watchable(const QString &folder);
